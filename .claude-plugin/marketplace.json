@@ -1,0 +1,6 @@
+{
+  "name": "claude-mod-todos",
+  "description": "A Todos pane for Claude Code: the remaining todos as a summary, with Do, Chat, Defer and Delete",
+  "owner": { "name": "David Broadhurst" },
+  "plugins": [{ "name": "todos", "source": "./" }]
+}
