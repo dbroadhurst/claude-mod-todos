@@ -11,6 +11,7 @@ You, before Wed 14 Oct (first screenshot session)
 ```
 
 - **Do** marks it in progress (▶) and tells Claude to start it now.
+- **Done**, in place of Do on a todo that is yours to do, marks it finished.
 - **Chat** puts `Re [id] <title>: ` in your prompt box so you can talk it through.
 - **Defer** moves it to a folded `▸ Deferred (n)` list, where you can restore or delete it.
 - **Delete** removes it.

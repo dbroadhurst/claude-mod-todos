@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Todo, TodoList, TodoStatus } from '../types'
+import type { Todo, TodoList, TodoOwner, TodoStatus } from '../types'
 
 // One list of todos per project, kept across sessions in $.store.
 const PANE = 'todos'
@@ -13,10 +13,11 @@ const MAX_DONE = 30
 const storeKey = (root: string) => `list:${root}`
 
 const GUIDE = [
-  'Todos pane (the `todos` plugin): the person sees the remaining todos in a pane beside the chat, each with Do, Chat, Defer and Delete.',
-  '- Keep it current: when work remains (for the person or for you), call `mcp__todos__add` with a short id, a title of a few words and a one-line summary (who, what, by when). Adding an existing id updates it.',
+  'Todos pane (the `todos` plugin): the person sees the remaining todos in a pane beside the chat, each with Do, Chat, Defer and Delete; a todo for the person has Done instead of Do.',
+  '- Keep it current: when work remains (for the person or for you), call `mcp__todos__add` with a short id, a title of a few words, a one-line summary (who, what, by when) and `for` ("you" when the person must do it). Adding an existing id updates it.',
   '- When a todo is finished, call `mcp__todos__done` with its id and a few words on the outcome.',
   '- A prompt starting "Do [id]" came from the Do button: start that todo now. "Re [id]" is the person discussing it.',
+  '- The person marks their own todos finished with the Done button; `mcp__todos__list` shows what is still open.',
 ].join('\n')
 
 const isOpen = (t: Todo) => t.status === 'open' || t.status === 'doing'
@@ -72,6 +73,11 @@ export const register: Register = on => {
           title: { type: 'string', description: 'A few words naming the todo' },
           summary: { type: 'string', description: 'One line: who, what, by when (about 100 characters)' },
           detail: { type: 'string', description: 'Optional extra context, a line or two' },
+          for: {
+            type: 'string',
+            enum: ['you', 'claude'],
+            description: '"you" when the person must do it (the pane shows Done instead of Do); "claude" (the default) when you will',
+          },
         },
         required: ['id', 'title'],
       },
@@ -120,7 +126,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'mcp__todos__add' }, async ($, e) => {
-    const input = e as unknown as Partial<Todo>
+    const input = e as unknown as Partial<Todo> & { for?: TodoOwner }
     const id = oneLine(input.id, 40)
     if (!id || !input.title) return { deny: 'todos: id and title are required.' }
     const now = await $.clock.now()
@@ -131,6 +137,7 @@ export const register: Register = on => {
         title: oneLine(input.title, 80),
         summary: input.summary ? oneLine(input.summary, 300) : old?.summary,
         detail: input.detail ? oneLine(input.detail, 600) : old?.detail,
+        owner: input.for === 'you' || input.for === 'claude' ? input.for : old?.owner,
         status: old && old.status !== 'done' ? old.status : 'open',
         addedAt: old?.addedAt ?? now,
         changedAt: now,
@@ -154,7 +161,7 @@ export const register: Register = on => {
   on('tool.call', { tool: 'mcp__todos__list' }, async $ => {
     const live = (await read($, list)).items.filter(t => t.status !== 'done')
     const text = live.length
-      ? live.map(t => `${t.id} (${t.status}): ${t.title}${t.summary ? ` — ${t.summary}` : ''}`).join('\n')
+      ? live.map(t => `${t.id} (${t.status}${t.owner === 'you' ? ', for the person' : ''}): ${t.title}${t.summary ? ` — ${t.summary}` : ''}`).join('\n')
       : 'Nothing left to do.'
     return { result: text }
   })
@@ -206,7 +213,11 @@ export const register: Register = on => {
               )}
               {isMore && t.detail && <Text dimColor wrap="wrap">{t.detail}</Text>}
               <Box flexDirection="row" gap={1}>
-                <Button key={`do-${t.id}`} variant="primary" label={t.status === 'doing' ? 'Doing' : 'Do'} onPress={() => doIt(t)} />
+                {t.owner === 'you' ? (
+                  <Button key={`done-${t.id}`} variant="primary" label="Done" onPress={() => setStatus($, t.id, 'done')} />
+                ) : (
+                  <Button key={`do-${t.id}`} variant="primary" label={t.status === 'doing' ? 'Doing' : 'Do'} onPress={() => doIt(t)} />
+                )}
                 <Button key={`chat-${t.id}`} label="Chat" onPress={() => chat(t)} />
                 <Button key={`defer-${t.id}`} label="Defer" onPress={() => setStatus($, t.id, 'deferred')} />
                 <Button key={`delete-${t.id}`} dimColor label="Delete" onPress={() => remove(t.id)} />

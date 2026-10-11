@@ -39,3 +39,21 @@ test('todos show as a summary; Do, Defer and Delete act on them', async ($, on) 
   const listed = await $.tool.call({ tool: 'mcp__todos__list' } as never)
   expect(String((listed as { result?: unknown }).result)).toBe('b (deferred): Render the capsules — Team, Fri')
 })
+
+test('a todo for the person has Done instead of Do', async ($, on) => {
+  mock.clock(on, { now: 1000 })
+  mock.store(on)
+  on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
+
+  await $.tool.call({ tool: 'mcp__todos__add', id: 'p', title: 'Promote the build', for: 'you' } as never)
+  await $.tool.call({ tool: 'mcp__todos__add', id: 'q', title: 'Write the notes' } as never)
+  const listed = await $.tool.call({ tool: 'mcp__todos__list' } as never)
+  expect(String((listed as { result?: unknown }).result)).toMatch(/^p \(open, for the person\): Promote the build/)
+
+  const ui = await $.ui.mount({ plugin: 'todos', surface: 'terminal', ...PANE } as never)
+  expect(await ui.find({ key: 'do-p' })).toBeUndefined()
+  await ui.press({ key: 'done-p' })
+  expect(await ui.find({ type: 'Text', text: /1 to do/ })).toBeDefined()
+  const left = await $.tool.call({ tool: 'mcp__todos__list' } as never)
+  expect(String((left as { result?: unknown }).result)).toBe('q (open): Write the notes')
+})
