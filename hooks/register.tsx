@@ -18,6 +18,7 @@ const GUIDE = [
   '- When a todo is finished, call `mcp__todos__done` with its id and a few words on the outcome.',
   '- A prompt starting "Do [id]" came from the Do button: start that todo now. "Re [id]" is the person discussing it.',
   '- The person marks their own todos finished with the Done button; `mcp__todos__list` shows what is still open.',
+  '- When you point the person to a todo, give its number on the pane (its position in `mcp__todos__list`, checked just before) and its id, e.g. "todo #3 `fix-login`".',
 ].join('\n')
 
 const isOpen = (t: Todo) => t.status === 'open' || t.status === 'doing'
