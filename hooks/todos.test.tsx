@@ -14,6 +14,7 @@ test('todos show as a summary; Do, Defer and Delete act on them', async ($, on) 
   })
   on('prompt.fill', async () => ({ value: { isFilled: true } }) as never)
   mock.clock(on, { now: 1000 })
+  on('session.root', async () => ({ value: '/proj' }) as never)
   mock.store(on)
   on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
 
@@ -42,6 +43,7 @@ test('todos show as a summary; Do, Defer and Delete act on them', async ($, on) 
 
 test('a todo for the person has Done instead of Do', async ($, on) => {
   mock.clock(on, { now: 1000 })
+  on('session.root', async () => ({ value: '/proj' }) as never)
   mock.store(on)
   on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
 
@@ -56,4 +58,21 @@ test('a todo for the person has Done instead of Do', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /1 to do/ })).toBeDefined()
   const left = await $.tool.call({ tool: 'mcp__todos__list' } as never)
   expect(String((left as { result?: unknown }).result)).toBe('q (open): Write the notes')
+})
+
+test('after /clear, with no session.start, the stored list is read back', async ($, on) => {
+  mock.clock(on, { now: 1000 })
+  on('session.root', async () => ({ value: '/proj' }) as never)
+  const root = '/proj'
+  mock.store(on, {
+    [`list:${root}`]: [{ id: 'k', title: 'Kept across /clear', status: 'open', addedAt: 1, changedAt: 1 }],
+  })
+  on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
+
+  const listed = await $.tool.call({ tool: 'mcp__todos__list' } as never)
+  expect(String((listed as { result?: unknown }).result)).toBe('k (open): Kept across /clear')
+
+  await $.tool.call({ tool: 'mcp__todos__add', id: 'n', title: 'New one' } as never)
+  const both = await $.tool.call({ tool: 'mcp__todos__list' } as never)
+  expect(String((both as { result?: unknown }).result)).toBe('k (open): Kept across /clear\nn (open): New one')
 })

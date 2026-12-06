@@ -27,8 +27,25 @@ const oneLine = (s: string | undefined, max: number) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
+// Reads the project's list from $.store into the session's atom.
+async function load($: EngineInterface): Promise<TodoList> {
+  const root = await $.session.root()
+  const items = ((await $.store.get(storeKey(root))) as Todo[] | undefined) ?? []
+  const l = { root, items }
+  await update($, list, () => l)
+  return l
+}
+
+// The session's list, loaded first when the atom is empty. /clear resets $.state to its
+// initial value and raises no session.start, so every reader goes through this.
+async function current($: EngineInterface): Promise<TodoList> {
+  const l = await read($, list)
+  return l.root ? l : load($)
+}
+
 // Applies `fn` to the list, keeps the done history bounded and persists it.
 async function change($: EngineInterface, fn: (items: Todo[]) => Todo[]): Promise<TodoList> {
+  await current($)
   let saved: TodoList = { root: '', items: [] }
   await update($, list, prev => {
     const items = fn(prev.items)
@@ -55,9 +72,7 @@ async function openPane($: EngineInterface) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    const root = await $.session.root()
-    const items = ((await $.store.get(storeKey(root))) as Todo[] | undefined) ?? []
-    await update($, list, () => ({ root, items }))
+    const { items } = await load($)
 
     await $.command.register({
       name: 'todos',
@@ -152,7 +167,7 @@ export const register: Register = on => {
 
   on('tool.call', { tool: 'mcp__todos__done' }, async ($, e) => {
     const { id, note } = e as unknown as { id: string; note?: string }
-    const l = await read($, list)
+    const l = await current($)
     if (!l.items.some(t => t.id === id)) return { result: `No todo ${id} on the pane.` }
     const saved = await setStatus($, id, 'done', note ? oneLine(note, 120) : undefined)
     return { result: `Done ${id}. ${saved.items.filter(isOpen).length} left.` }
@@ -160,7 +175,7 @@ export const register: Register = on => {
     .catch(() => ({ deny: 'todos: the done tool failed.' }))
 
   on('tool.call', { tool: 'mcp__todos__list' }, async $ => {
-    const live = (await read($, list)).items.filter(t => t.status !== 'done')
+    const live = (await current($)).items.filter(t => t.status !== 'done')
     const text = live.length
       ? live.map(t => `${t.id} (${t.status}${t.owner === 'you' ? ', for the person' : ''}): ${t.title}${t.summary ? ` — ${t.summary}` : ''}`).join('\n')
       : 'Nothing left to do.'
@@ -170,7 +185,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const l = await read($, list)
+    const l = await current($)
     const live = l.items.filter(isOpen).sort((x, y) => x.addedAt - y.addedAt)
     const deferred = l.items.filter(t => t.status === 'deferred')
     const done = l.items.filter(t => t.status === 'done')

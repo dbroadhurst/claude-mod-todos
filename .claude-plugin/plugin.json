@@ -1,6 +1,6 @@
 {
   "name": "todos",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A pane summarising the remaining todos, each with Do, Chat, Defer and Delete",
   "author": { "name": "David Broadhurst", "url": "https://github.com/dbroadhurst" },
   "homepage": "https://github.com/dbroadhurst/claude-mod-todos",
